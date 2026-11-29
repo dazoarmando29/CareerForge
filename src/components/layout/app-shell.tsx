@@ -6,6 +6,7 @@ import { Menu, X } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { OfflineIndicator } from "./offline-indicator";
+import { CommandPalette, CommandPaletteTrigger } from "@/components/features/command-palette";
 import { Button } from "@/components/ui/button";
 
 function pageTitle(pathname: string): string {
@@ -99,6 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <h1 className="flex-1 truncate text-sm font-semibold text-foreground">
             {pageTitle(pathname)}
           </h1>
+          <CommandPaletteTrigger />
           <ThemeToggle />
         </header>
 
@@ -107,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
+      <CommandPalette />
       <OfflineIndicator />
     </div>
   );

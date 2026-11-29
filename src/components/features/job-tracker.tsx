@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Job Application Tracker (PROJECT_SPEC §20) — table + Kanban views,
- * search/filters, CSV export link, follow-up & interview reminders, duplicate
- * warnings, archive, and pipeline analytics. All data comes from the real
- * /api/applications endpoints; every number shown is computed from records.
+ * Job Application Tracker (PROJECT_SPEC §20) — table, Kanban and calendar
+ * views, custom labels, search/filters, CSV export link, follow-up & interview
+ * reminders, duplicate warnings, archive, and pipeline analytics. All data
+ * comes from the real /api/applications endpoints; every number shown is
+ * computed from records.
  */
 import * as React from "react";
 import {
@@ -15,6 +16,8 @@ import {
   ArrowRight,
   Briefcase,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Clock,
   Download,
@@ -23,6 +26,7 @@ import {
   Search,
   Target,
   Trash2,
+  X,
 } from "lucide-react";
 
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -49,12 +53,19 @@ import {
   TabsTrigger,
 } from "@/components/ui/primitives";
 import {
+  addMonths,
+  buildMonthGrid,
+  companyInitials,
+  itemsByDay,
+  type CalendarItem,
+} from "@/lib/jobs/calendar";
+import {
   analyzeDropOff,
   buildFunnel,
   findDuplicates,
   type ApplicationLike,
 } from "@/lib/jobs/tracker";
-import { cn, daysUntil, formatDate, relativeDays } from "@/lib/utils";
+import { cn, daysUntil, formatDate, relativeDays, truncate } from "@/lib/utils";
 import { JOB_STATUSES, jobApplicationInputSchema, type JobStatus } from "@/types/job";
 
 // ---------------------------------------------------------------------------
@@ -82,6 +93,8 @@ export interface JobApplicationRecord {
   notes: string | null;
   feedback: string | null;
   rejectionReason: string | null;
+  /** User-defined tags — stored as JSON text, parsed to an array by the API. */
+  labels: string[];
   archivedAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -200,6 +213,24 @@ function InterviewChip({ app }: { app: JobApplicationRecord }) {
   );
 }
 
+/** User-defined tag chips (custom labels) shown on table rows and Kanban cards. */
+function LabelChips({ labels }: { labels: string[] }) {
+  if (!labels || labels.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {labels.map((label) => (
+        <span
+          key={label}
+          title={label}
+          className="inline-flex max-w-[10rem] items-center truncate rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+        >
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function StatCard({
   icon: Icon,
   label,
@@ -245,6 +276,88 @@ function StatCard({
 // Create / edit dialog
 // ---------------------------------------------------------------------------
 
+/**
+ * Chip input for custom labels: type + Enter (or "Add") appends a chip.
+ * Enforces max 10 labels of ≤40 characters each; duplicates are ignored.
+ */
+function LabelChipInput({
+  id,
+  labels,
+  onChange,
+}: {
+  id: string;
+  labels: string[];
+  onChange: (labels: string[]) => void;
+}) {
+  const [draft, setDraft] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+
+  function addLabel() {
+    const value = draft.trim();
+    if (!value) return;
+    if (value.length > 40) {
+      setError("Each label must be 40 characters or fewer.");
+      return;
+    }
+    if (labels.length >= 10) {
+      setError("You can add up to 10 labels.");
+      return;
+    }
+    setDraft("");
+    setError(null);
+    if (labels.some((l) => l.toLowerCase() === value.toLowerCase())) return;
+    onChange([...labels, value]);
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <Input
+          id={id}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addLabel();
+            }
+          }}
+          placeholder="Type a label and press Enter"
+          maxLength={40}
+          aria-describedby={`${id}-hint`}
+        />
+        <Button type="button" variant="outline" onClick={addLabel} disabled={!draft.trim()}>
+          Add
+        </Button>
+      </div>
+      {labels.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {labels.map((label) => (
+            <span
+              key={label}
+              className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs text-muted-foreground"
+            >
+              {label}
+              <button
+                type="button"
+                aria-label={`Remove label ${label}`}
+                className="rounded-full p-0.5 hover:bg-accent"
+                onClick={() => onChange(labels.filter((l) => l !== label))}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        {labels.length}/10 labels · each up to 40 characters.
+      </p>
+      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+    </div>
+  );
+}
+
 interface FormState {
   companyName: string;
   jobTitle: string;
@@ -261,6 +374,7 @@ interface FormState {
   notes: string;
   feedback: string;
   rejectionReason: string;
+  labels: string[];
 }
 
 function emptyForm(): FormState {
@@ -280,6 +394,7 @@ function emptyForm(): FormState {
     notes: "",
     feedback: "",
     rejectionReason: "",
+    labels: [],
   };
 }
 
@@ -300,6 +415,7 @@ function formFromRecord(app: JobApplicationRecord): FormState {
     notes: app.notes ?? "",
     feedback: app.feedback ?? "",
     rejectionReason: app.rejectionReason ?? "",
+    labels: Array.isArray(app.labels) ? [...app.labels] : [],
   };
 }
 
@@ -320,6 +436,7 @@ function buildPayload(form: FormState) {
     notes: form.notes.trim() || null,
     feedback: form.feedback.trim() || null,
     rejectionReason: form.rejectionReason.trim() || null,
+    labels: form.labels.map((label) => label.trim()).filter((label) => label.length > 0),
   };
 }
 
@@ -561,6 +678,18 @@ function ApplicationFormDialog({
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <Label htmlFor="field-labels">
+              {"Custom labels (e.g. 'dream job', 'referral', 'urgent')"}
+            </Label>
+            <LabelChipInput
+              id="field-labels"
+              labels={form.labels}
+              onChange={(labels) => update({ labels })}
+            />
+            <FieldError id="err-labels" message={fieldErrors.labels} />
+          </div>
+
           <p className="section-title">Contact &amp; documents</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -663,6 +792,199 @@ function ApplicationFormDialog({
 }
 
 // ---------------------------------------------------------------------------
+// Calendar view
+// ---------------------------------------------------------------------------
+
+const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+const KIND_LABEL: Record<CalendarItem["kind"], string> = {
+  interview: "Interview",
+  "follow-up": "Follow-up",
+  applied: "Applied",
+};
+
+/** Compact chip shown inside a calendar day cell (company initials + role). */
+function CalendarChip({ item }: { item: CalendarItem }) {
+  return (
+    <span
+      title={`${KIND_LABEL[item.kind]} — ${item.jobTitle} at ${item.companyName}`}
+      className={cn(
+        "block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-medium leading-tight",
+        item.kind === "interview"
+          ? "bg-primary/10 text-primary"
+          : item.kind === "follow-up"
+            ? "bg-warning/15 text-warning"
+            : "bg-muted text-muted-foreground"
+      )}
+    >
+      {companyInitials(item.companyName)} · {truncate(item.jobTitle, 16)}
+    </span>
+  );
+}
+
+/**
+ * Month grid (Monday–Sunday) with ‹ month year › navigation. Day cells show
+ * chips for interviews (blue), follow-ups (amber) and application dates
+ * (muted); today is highlighted. Clicking a day with items opens the edit
+ * dialog for the first item of that day. Empty months stay navigable and
+ * show a short note under the grid.
+ */
+function CalendarView({
+  apps,
+  onOpenApp,
+}: {
+  apps: JobApplicationRecord[];
+  onOpenApp: (app: JobApplicationRecord) => void;
+}) {
+  const [today] = React.useState(() => new Date());
+  const [cursor, setCursor] = React.useState(() => ({
+    year: today.getFullYear(),
+    month: today.getMonth() + 1,
+  }));
+
+  const weeks = React.useMemo(
+    () => buildMonthGrid(cursor.year, cursor.month, today),
+    [cursor.year, cursor.month, today]
+  );
+  const byDay = React.useMemo(
+    () => itemsByDay(apps, cursor.year, cursor.month),
+    [apps, cursor.year, cursor.month]
+  );
+  const appById = React.useMemo(() => new Map(apps.map((a) => [a.id, a])), [apps]);
+  const monthTotal = React.useMemo(() => {
+    let total = 0;
+    for (const items of byDay.values()) total += items.length;
+    return total;
+  }, [byDay]);
+
+  const monthLabel = new Date(cursor.year, cursor.month - 1, 1).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
+  function openFirst(items: CalendarItem[]) {
+    const app = appById.get(items[0].id);
+    if (app) onOpenApp(app);
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-4">
+        {/* Month navigation */}
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Previous month"
+            onClick={() => setCursor((c) => addMonths(c.year, c.month, -1))}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <h3 className="text-sm font-semibold" aria-live="polite">
+            {monthLabel}
+          </h3>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Next month"
+            onClick={() => setCursor((c) => addMonths(c.year, c.month, 1))}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+
+        {/* Weekday header + month grid (1px lines via gap-px over bg-border) */}
+        <div className="mt-3 overflow-hidden rounded-lg border">
+          <div className="grid grid-cols-7 gap-px border-b bg-border">
+            {WEEKDAY_LABELS.map((label) => (
+              <div
+                key={label}
+                className="bg-muted/50 py-1.5 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground"
+              >
+                {label}
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col gap-px bg-border">
+            {weeks.map((week) => (
+              <div key={week[0].key} className="grid grid-cols-7 gap-px">
+                {week.map((day) => {
+                  const items = byDay.get(day.key) ?? [];
+                  const dayNumber = (
+                    <span
+                      className={cn(
+                        "mx-auto flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums",
+                        day.isToday
+                          ? "bg-primary font-semibold text-primary-foreground"
+                          : day.inMonth
+                            ? "text-foreground"
+                            : "text-muted-foreground/50"
+                      )}
+                    >
+                      {day.day}
+                    </span>
+                  );
+                  const cellClass = cn("min-h-[5.25rem] p-1", day.inMonth ? "bg-card" : "bg-muted/30");
+                  if (items.length === 0) {
+                    return (
+                      <div key={day.key} className={cellClass}>
+                        {dayNumber}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={day.key}
+                      type="button"
+                      className={cn(
+                        cellClass,
+                        "w-full text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      )}
+                      onClick={() => openFirst(items)}
+                      aria-label={`${formatDate(day.date)} — ${items
+                        .map((item) => `${KIND_LABEL[item.kind]}: ${item.jobTitle} at ${item.companyName}`)
+                        .join("; ")}. Opens the first item of the day.`}
+                    >
+                      {dayNumber}
+                      <div className="mt-1 flex flex-col gap-0.5">
+                        {items.map((item, idx) => (
+                          <CalendarChip key={`${item.id}-${item.kind}-${idx}`} item={item} />
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Legend + empty-month note */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-primary/80" aria-hidden="true" />
+            Interview
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-warning" aria-hidden="true" />
+            Follow-up
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-muted" aria-hidden="true" />
+            Application date
+          </span>
+        </div>
+        {monthTotal === 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            No interviews, follow-ups or application dates in {monthLabel}.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main view
 // ---------------------------------------------------------------------------
 
@@ -676,8 +998,9 @@ export function JobTrackerView() {
 
   const [query, setQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [labelFilters, setLabelFilters] = React.useState<string[]>([]);
   const [showArchived, setShowArchived] = React.useState(false);
-  const [view, setView] = React.useState<"table" | "kanban">("table");
+  const [view, setView] = React.useState<"table" | "kanban" | "calendar">("table");
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<JobApplicationRecord | null>(null);
@@ -717,9 +1040,15 @@ export function JobTrackerView() {
   const q = query.trim().toLowerCase();
   const filtered = source.filter((a) => {
     if (statusFilter !== "all" && a.status !== statusFilter) return false;
+    // Label filter: show applications carrying any of the selected labels.
+    if (labelFilters.length > 0 && !(a.labels ?? []).some((l) => labelFilters.includes(l))) return false;
     if (!q) return true;
     return a.companyName.toLowerCase().includes(q) || a.jobTitle.toLowerCase().includes(q);
   });
+  // Distinct labels across the current source (active or archived list).
+  const allLabels = Array.from(new Set(source.flatMap((a) => a.labels ?? []))).sort((x, y) =>
+    x.localeCompare(y)
+  );
 
   const now = Date.now();
   const stats = {
@@ -802,7 +1131,7 @@ export function JobTrackerView() {
 
   // ---- Render -------------------------------------------------------------
 
-  const hasFilters = q.length > 0 || statusFilter !== "all";
+  const hasFilters = q.length > 0 || statusFilter !== "all" || labelFilters.length > 0;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -880,7 +1209,7 @@ export function JobTrackerView() {
       ) : (
         <Tabs
           value={view}
-          onValueChange={(value) => setView(value === "kanban" ? "kanban" : "table")}
+          onValueChange={(value) => setView(value === "kanban" || value === "calendar" ? value : "table")}
           className="mt-6"
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -912,6 +1241,43 @@ export function JobTrackerView() {
                   ))}
                 </SelectContent>
               </Select>
+              {allLabels.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by labels">
+                  {allLabels.map((label) => {
+                    const active = labelFilters.includes(label);
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        aria-pressed={active}
+                        title={active ? `Remove label filter: ${label}` : `Filter by label: ${label}`}
+                        onClick={() =>
+                          setLabelFilters((prev) =>
+                            active ? prev.filter((l) => l !== label) : [...prev, label]
+                          )
+                        }
+                        className={cn(
+                          "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                  {labelFilters.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setLabelFilters([])}
+                      className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline"
+                    >
+                      Clear labels
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <Switch
                   id="show-archived"
@@ -931,6 +1297,7 @@ export function JobTrackerView() {
               <TabsList>
                 <TabsTrigger value="table">Table</TabsTrigger>
                 <TabsTrigger value="kanban">Kanban</TabsTrigger>
+                <TabsTrigger value="calendar">Calendar</TabsTrigger>
               </TabsList>
             </div>
           </div>
@@ -978,6 +1345,7 @@ export function JobTrackerView() {
                       onClick={() => {
                         setQuery("");
                         setStatusFilter("all");
+                        setLabelFilters([]);
                         setShowArchived(false);
                       }}
                     >
@@ -1035,7 +1403,10 @@ export function JobTrackerView() {
                                 </Badge>
                               ) : null}
                             </td>
-                            <td className="px-4 py-2.5 text-muted-foreground">{app.jobTitle}</td>
+                            <td className="px-4 py-2.5 text-muted-foreground">
+                              {app.jobTitle}
+                              <LabelChips labels={app.labels} />
+                            </td>
                             <td className="px-4 py-2.5">
                               <StatusBadge status={app.status} />
                             </td>
@@ -1159,6 +1530,7 @@ export function JobTrackerView() {
                               {app.followUpAt && <FollowUpChip app={app} />}
                               <InterviewChip app={app} />
                             </div>
+                            <LabelChips labels={app.labels} />
                             <div className="mt-2 flex items-center justify-between border-t pt-2">
                               <div className="flex items-center gap-1">
                                 <Button
@@ -1247,6 +1619,11 @@ export function JobTrackerView() {
                 )}
               </Card>
             )}
+          </TabsContent>
+
+          {/* Calendar view */}
+          <TabsContent value="calendar" className="mt-4">
+            <CalendarView apps={filtered} onOpenApp={openEdit} />
           </TabsContent>
         </Tabs>
       )}

@@ -85,6 +85,16 @@ Current status lives in `PROGRESS.md`; requirements live in `PROJECT_SPEC.md`.
 - [ ] Optional portfolio website generator from completed projects
 - [ ] Optional search-API job discovery enhancement (when a provider is configured)
 
+## Tier 1 functional enhancements ✅ (complete — verified 2026-11-30)
+
+Gap-analysis batch closing the six biggest functional gaps:
+- [x] Tailored resume generation from a job match (master never modified)
+- [x] Full backup/restore across all 29 user-content tables (IDs preserved)
+- [x] Global search + Command Palette (Ctrl+K) + keyboard navigation
+- [x] Tracker calendar view + custom status labels
+- [x] AI usage monitor with live budget tracking
+- [x] Mock interview history, transcripts, and cross-session comparison
+
 ## Phase 5 — Quality Assurance and Enhancements ✅ (complete — verified 2026-11-29)
 
 - [x] Voice interview support (browser STT/TTS, no recordings retained — text only)

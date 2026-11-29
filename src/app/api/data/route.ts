@@ -1,42 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import {
-  jobApplication,
-  resume,
-  resumeAnalysis,
-  resumeVersion,
-  userProfile,
-  userSettings,
-} from "@/db/schema";
+import * as t from "@/db/schema";
 
 export const runtime = "nodejs";
 
 /**
- * Data backup / restore / deletion (spec §27, §29):
- * - GET  /api/data?mode=export : full JSON backup of user data.
+ * Data backup / restore / deletion (PROJECT_SPEC §27, §29):
+ * - GET  /api/data?mode=export : full JSON backup of ALL user content.
  * - POST /api/data  { action: "import" | "delete" }.
- * The backup never includes AI cache or usage logs (not user content).
+ * Rows are exported as-is and restored WITH their original ids so every
+ * relationship (sessions → questions → answers, roadmaps → tasks, …) survives
+ * the round trip. AI cache/usage logs and built-in catalogs are excluded —
+ * they are not user content.
  */
 
-const BACKUP_VERSION = 1;
+const BACKUP_VERSION = 2;
+
+/** Every user-content table, in deletion/insertion order (parents first). */
+const TABLES: Array<{ key: string; table: any }> = [
+  { key: "userSettings", table: t.userSettings },
+  { key: "userProfiles", table: t.userProfile },
+  { key: "careerGoals", table: t.careerGoal },
+  { key: "skills", table: t.skill },
+  { key: "skillAssessments", table: t.skillAssessment },
+  { key: "resumes", table: t.resume },
+  { key: "resumeVersions", table: t.resumeVersion },
+  { key: "resumeAnalyses", table: t.resumeAnalysis },
+  { key: "companies", table: t.company },
+  { key: "companyResearch", table: t.companyResearch },
+  { key: "researchSources", table: t.researchSource },
+  { key: "jobPostings", table: t.jobPosting },
+  { key: "jobMatches", table: t.jobMatch },
+  { key: "jobApplications", table: t.jobApplication },
+  { key: "interviews", table: t.interview },
+  { key: "interviewSessions", table: t.interviewSession },
+  { key: "interviewQuestions", table: t.interviewQuestion },
+  { key: "interviewAnswers", table: t.interviewAnswer },
+  { key: "interviewFeedbacks", table: t.interviewFeedback },
+  { key: "technicalAssessments", table: t.technicalAssessment },
+  { key: "assessmentAttempts", table: t.assessmentAttempt },
+  { key: "codingChallenges", table: t.codingChallenge },
+  { key: "codingSubmissions", table: t.codingSubmission },
+  { key: "learningRoadmaps", table: t.learningRoadmap },
+  { key: "learningTasks", table: t.learningTask },
+  { key: "flashcards", table: t.flashcard },
+  { key: "portfolioProjects", table: t.portfolioProject },
+  { key: "generatedDocuments", table: t.generatedDocument },
+  { key: "reminders", table: t.reminder },
+];
+
+/** Deletion order: children first (reverse of insertion order). */
+const DELETE_ORDER = [...TABLES].reverse();
 
 async function collectBackup() {
-  const [profile] = await db.select().from(userProfile).limit(1);
-  const [settings] = await db.select().from(userSettings).limit(1);
-  const resumes = await db.select().from(resume);
-  const versions = await db.select().from(resumeVersion);
-  const analyses = await db.select().from(resumeAnalysis);
-  const applications = await db.select().from(jobApplication);
+  const data: Record<string, unknown[]> = {};
+  for (const { key, table } of TABLES) {
+    data[key] = await db.select().from(table);
+  }
   return {
     backupVersion: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    profile: profile ?? null,
-    settings: settings ?? null,
-    resumes,
-    resumeVersions: versions,
-    resumeAnalyses: analyses,
-    jobApplications: applications,
+    note: "CareerForge AI full backup — restore replaces ALL local data with this content.",
+    ...data,
   };
 }
 
@@ -60,29 +86,25 @@ export async function GET(req: NextRequest) {
 
 const importSchema = z.object({
   action: z.literal("import"),
-  backup: z.object({
-    backupVersion: z.number(),
-    profile: z.any().nullable().optional(),
-    settings: z.any().nullable().optional(),
-    resumes: z.array(z.any()).default([]),
-    resumeVersions: z.array(z.any()).default([]),
-    resumeAnalyses: z.array(z.any()).default([]),
-    jobApplications: z.array(z.any()).default([]),
-  }),
+  backup: z
+    .object({
+      backupVersion: z.number(),
+    })
+    .passthrough(),
 });
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     if (body.action === "delete") {
-      // Complete data deletion (spec §29). Order respects foreign keys.
-      await db.delete(resumeAnalysis);
-      await db.delete(resumeVersion);
-      await db.delete(resume);
-      await db.delete(jobApplication);
-      await db.delete(userProfile);
-      await db.delete(userSettings);
-      return NextResponse.json({ deleted: true, message: "All personal data has been permanently deleted." });
+      // Complete data deletion (spec §29), children first.
+      for (const { table } of DELETE_ORDER) {
+        await db.delete(table);
+      }
+      return NextResponse.json({
+        deleted: true,
+        message: "All personal data has been permanently deleted.",
+      });
     }
 
     const parsed = importSchema.safeParse(body);
@@ -92,54 +114,36 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const { backup } = parsed.data;
+    const backup = parsed.data.backup as Record<string, unknown[]>;
 
-    // Restore: replace current data with the backup contents (single-user app).
-    await db.delete(resumeAnalysis);
-    await db.delete(resumeVersion);
-    await db.delete(resume);
-    await db.delete(jobApplication);
-    await db.delete(userProfile);
-    await db.delete(userSettings);
-
-    if (backup.profile) {
-      const { id: _omitProfileId, ...profileValues } = backup.profile;
-      await db.insert(userProfile).values(profileValues);
-    }
-    if (backup.settings) {
-      const { id: _omitSettingsId, ...settingsValues } = backup.settings;
-      await db.insert(userSettings).values(settingsValues);
+    // Restore: replace current data with the backup content (single-user app).
+    // Rows keep their original ids so FK relationships survive intact.
+    for (const { table } of DELETE_ORDER) {
+      await db.delete(table);
     }
 
-    // Resumes keep their old ids referenced by versions/analyses — remap them.
-    const idMap = new Map<number, number>();
-    for (const r of backup.resumes as Array<Record<string, unknown>>) {
-      const { id: oldId, ...values } = r;
-      const [created] = await db.insert(resume).values(values as never).returning();
-      idMap.set(Number(oldId), created.id);
-    }
-    for (const v of backup.resumeVersions as Array<Record<string, unknown>>) {
-      const { id: _vid, resumeId, ...values } = v;
-      await db.insert(resumeVersion).values({
-        ...values,
-        resumeId: idMap.get(Number(resumeId)) ?? Number(resumeId),
-      } as never);
-    }
-    for (const a of backup.resumeAnalyses as Array<Record<string, unknown>>) {
-      const { id: _aid, resumeId, ...values } = a;
-      await db.insert(resumeAnalysis).values({
-        ...values,
-        resumeId: idMap.get(Number(resumeId)) ?? Number(resumeId),
-      } as never);
-    }
-    for (const app of backup.jobApplications as Array<Record<string, unknown>>) {
-      const { id: _appId, ...values } = app;
-      await db.insert(jobApplication).values(values as never);
+    const counts: Record<string, number> = {};
+    for (const { key, table } of TABLES) {
+      const rows = Array.isArray(backup[key]) ? (backup[key] as Record<string, unknown>[]) : [];
+      counts[key] = rows.length;
+      // Insert in chunks to stay well under SQLite parameter limits.
+      for (let i = 0; i < rows.length; i += 50) {
+        const chunk = rows.slice(i, i + 50).map((row) => {
+          const { ...values } = row;
+          return values;
+        });
+        if (chunk.length > 0) {
+          await db.insert(table).values(chunk as never);
+        }
+      }
     }
 
     return NextResponse.json({
       restored: true,
-      message: `Backup restored: ${backup.resumes.length} resume(s), ${backup.jobApplications.length} application(s).`,
+      message: `Backup restored (v${backup.backupVersion}): ${counts.resumes ?? 0} resume(s), ${
+        counts.jobApplications ?? 0
+      } application(s), ${counts.flashcards ?? 0} flashcard(s), ${counts.interviewSessions ?? 0} interview session(s).`,
+      counts,
     });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });

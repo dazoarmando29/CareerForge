@@ -3,10 +3,16 @@ import { and, desc, eq, isNotNull, isNull, like, or, type SQL } from "drizzle-or
 import { db } from "@/db";
 import { jobApplication } from "@/db/schema";
 import { findDuplicates } from "@/lib/jobs/tracker";
+import { parseJsonArray } from "@/lib/utils";
 import { jobApplicationInputSchema } from "@/types/job";
 
 // Tracker data must always reflect the live database (never build-time cached).
 export const dynamic = "force-dynamic";
+
+/** Rows store `labels` as JSON text; the API returns them as a parsed array. */
+function withParsedLabels<T extends { labels: string }>(row: T) {
+  return { ...row, labels: parseJsonArray<string>(row.labels, []) };
+}
 
 /** Zod issues flattened to a single readable message for `{ error: string }`. */
 function zodErrorMessage(error: { issues: Array<{ path: (string | number)[]; message: string }> }): string {
@@ -52,7 +58,7 @@ export async function GET(request: Request) {
       .where(and(...conditions))
       .orderBy(desc(jobApplication.createdAt), desc(jobApplication.id));
 
-    return NextResponse.json({ applications });
+    return NextResponse.json({ applications: applications.map(withParsedLabels) });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
   }
@@ -89,7 +95,7 @@ export async function POST(request: Request) {
       jobTitle: input.jobTitle,
     });
 
-    const [application] = await db
+    const [created] = await db
       .insert(jobApplication)
       .values({
         companyName: input.companyName,
@@ -109,8 +115,11 @@ export async function POST(request: Request) {
         notes: input.notes,
         feedback: input.feedback,
         rejectionReason: input.rejectionReason,
+        // `labels` is a JSON array of tag strings stored as text.
+        labels: JSON.stringify(input.labels ?? []),
       })
       .returning();
+    const application = withParsedLabels(created);
 
     const responseBody: { created: true; application: typeof application; duplicateWarning?: string } = {
       created: true,

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BarChart3,
   Check,
   Download,
   KeyRound,
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/misc";
+import { Progress } from "@/components/ui/progress";
 import {
   Dialog,
   DialogContent,
@@ -230,6 +232,9 @@ export function SettingsView() {
         </CardContent>
       </Card>
 
+      {/* AI usage & spending */}
+      <UsageCard />
+
       {/* Privacy */}
       <Card>
         <CardHeader>
@@ -389,5 +394,149 @@ export function SettingsView() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AI usage & spending monitor (spec §27: API usage monitoring + spending limits)
+// ---------------------------------------------------------------------------
+
+interface UsageData {
+  month: {
+    requests: number;
+    ok: number;
+    cached: number;
+    errors: number;
+    promptTokens: number;
+    completionTokens: number;
+    costUsd: number;
+    avgDurationMs: number;
+  };
+  budget: { limitUsd: number; spentUsd: number; pct: number };
+  byFeature: Array<{ feature: string; calls: number; tokens: number; errors: number }>;
+  recent: Array<{
+    id: number;
+    provider: string;
+    model: string | null;
+    feature: string;
+    status: string;
+    costUsd: number;
+    durationMs: number;
+    createdAt: number;
+  }>;
+  note: string;
+}
+
+function UsageCard() {
+  const [usage, setUsage] = useState<UsageData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/ai/usage")
+      .then((r) => r.json())
+      .then((body) => {
+        if (body.error) throw new Error(body.error);
+        setUsage(body as UsageData);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <BarChart3 className="h-4 w-4 text-primary" aria-hidden />
+          AI usage this month
+        </CardTitle>
+        <CardDescription>
+          Every AI request is logged with tokens, cost, and duration (never content). New AI calls stop
+          automatically at your monthly limit.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {error && <Alert variant="destructive">{error}</Alert>}
+        {!usage && !error && <div className="skeleton h-24 w-full" aria-busy="true" />}
+        {usage && (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">Requests</p>
+                <p className="text-xl font-semibold tabular-nums">{usage.month.requests}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {usage.month.ok} ok · {usage.month.cached} cached · {usage.month.errors} errors
+                </p>
+              </div>
+              <div className="rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">Tokens</p>
+                <p className="text-xl font-semibold tabular-nums">
+                  {(usage.month.promptTokens + usage.month.completionTokens).toLocaleString()}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {usage.month.promptTokens.toLocaleString()} in / {usage.month.completionTokens.toLocaleString()} out
+                </p>
+              </div>
+              <div className="rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">Cost (reported)</p>
+                <p className="text-xl font-semibold tabular-nums">${usage.month.costUsd.toFixed(2)}</p>
+                <p className="text-[11px] text-muted-foreground">of ${usage.budget.limitUsd.toFixed(2)} limit</p>
+              </div>
+              <div className="rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">Avg duration</p>
+                <p className="text-xl font-semibold tabular-nums">{(usage.month.avgDurationMs / 1000).toFixed(1)}s</p>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Monthly budget used</span>
+                <span className="tabular-nums">{usage.budget.pct}%</span>
+              </div>
+              <Progress
+                value={usage.budget.pct}
+                indicatorClassName={usage.budget.pct >= 90 ? "bg-destructive" : usage.budget.pct >= 60 ? "bg-warning" : undefined}
+              />
+            </div>
+
+            {usage.byFeature.length > 0 && (
+              <div>
+                <p className="section-title mb-1.5">By feature</p>
+                <ul className="space-y-1">
+                  {usage.byFeature.map((f) => (
+                    <li key={f.feature} className="flex items-center justify-between rounded border px-3 py-1.5 text-sm">
+                      <span>{f.feature}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {f.calls} call{f.calls === 1 ? "" : "s"} · {f.tokens.toLocaleString()} tokens
+                        {f.errors > 0 ? ` · ${f.errors} error(s)` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {usage.recent.length > 0 && (
+              <details className="rounded-md border px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium">Recent requests (metadata only)</summary>
+                <ul className="mt-2 space-y-1">
+                  {usage.recent.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        {new Date(r.createdAt).toLocaleString("en-PH")} · {r.feature} · {r.provider}
+                        {r.model ? ` (${r.model})` : ""}
+                      </span>
+                      <Badge variant={r.status === "error" ? "destructive" : r.status === "cached" ? "secondary" : "success"}>
+                        {r.status}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            <p className="text-xs text-muted-foreground">{usage.note}</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

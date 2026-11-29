@@ -388,6 +388,45 @@
 
 ---
 
+### 2026-11-30 — Tier 1 functional enhancements ✅
+
+Closed the six biggest remaining functional gaps from the gap analysis:
+
+- **Tailored resume generation** (`/job-matching` → "Generate tailored copy") —
+  creates a separate tailored copy per application: honest headline, matched
+  skills surfaced/reordered, keywords added ONLY when they already exist in the
+  user's own content, everything missing reported as notes instead of invented.
+  Master resume never modified. 6 honesty tests.
+- **Full backup & restore** — the JSON backup now covers ALL 29 user-content
+  tables (flashcards, portfolios, documents, reminders, roadmaps, interview
+  sessions, assessments, research, postings…) with original IDs preserved so
+  every relationship survives the round trip. Verified live end-to-end.
+- **Global search + Command Palette (Ctrl/Cmd+K, `/`)** — fuzzy search across
+  pages + resumes + applications + flashcards + documents + companies + projects
+  + sessions, keyboard navigation, accessible combobox semantics, "Ctrl K"
+  trigger in the topbar. 14 matcher tests.
+- **Tracker calendar + custom labels** — month-grid calendar (interviews blue,
+  follow-ups amber, applications muted, day click-through to the edit dialog)
+  plus user-defined label chips with filtering across table/Kanban/calendar.
+  Schema migration `0001_add_application_labels`. 22 calendar-math tests.
+- **AI usage monitor** (Settings) — monthly requests/tokens/cost, live budget
+  progress bar (amber/red near the limit), per-feature breakdown, metadata-only
+  request log. Costs exactly as reported by providers (₱0 for free/local).
+- **Mock interview history & comparison** — re-open past reports + full
+  transcripts (deletable), cross-session score trend chart with deltas, and
+  honest trend labeling ("insufficient data" below 3 scored sessions).
+  17 history tests.
+
+**Verification actually executed (2026-11-30):**
+- `npm run typecheck` — 0 errors. `npm run lint` — passes (advisories only).
+- `npm test` — **299/299 tests pass** (21 suites; +59 tests in this batch).
+- `npm run test:e2e` — **30/30 pass** (all Phase 1–5 spines unaffected by the new features).
+- `npm run build` — production build clean (migration runner made idempotent-
+  tolerant after a concurrent double-apply race; state verified correct).
+- Backup round-trip verified live against the real database.
+
+---
+
 ## Known limitations (running list)
 
 See the phase milestone lists above. Revisited each phase.

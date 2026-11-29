@@ -30,10 +30,13 @@ function createDb(): Db {
   try {
     migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   } catch (err) {
-    // On a fresh database "no migrations" errors are fine to ignore; anything else
-    // must surface so we never run against an unexpected schema.
+    // Tolerate benign states: no migrations to apply, or a column/table that
+    // already exists (e.g. applied by an earlier dev server before the journal
+    // recorded it). Anything else must surface so we never run against an
+    // unexpected schema.
     const message = err instanceof Error ? err.message : String(err);
-    if (!/no migration/i.test(message) && !/already exists/i.test(message)) {
+    const benign = /no migration|already exists|duplicate column|duplicate table/i.test(message);
+    if (!benign) {
       console.error("[db] migration failed:", message);
       throw err;
     }

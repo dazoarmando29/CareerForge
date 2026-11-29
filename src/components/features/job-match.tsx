@@ -24,6 +24,7 @@ import {
   Target,
   Upload,
   Wallet,
+  Wand2,
   type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -208,6 +209,9 @@ export function JobMatchView() {
   const [result, setResult] = useState<MatchResult | null>(null);
   const [saveNotice, setSaveNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tailoring, setTailoring] = useState(false);
+  const [tailorResult, setTailorResult] = useState<{ notes: string[]; title: string; resumeId: number } | null>(null);
+  const [tailorError, setTailorError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/resumes")
@@ -744,6 +748,78 @@ export function JobMatchView() {
                 </Card>
               )}
             </div>
+          )}
+
+          {/* Tailored resume copy (never modifies the master) */}
+          {match && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Wand2 className="h-4 w-4 text-primary" aria-hidden />
+                  Create a tailored resume copy
+                </CardTitle>
+                <CardDescription>
+                  Generates a <strong>separate copy</strong> for this job: your master resume is never
+                  modified. Skills you genuinely have are surfaced and reordered — nothing is ever invented.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {tailorError && <Alert variant="destructive">{tailorError}</Alert>}
+                <Button
+                  size="sm"
+                  disabled={tailoring}
+                  onClick={async () => {
+                    setTailoring(true);
+                    setTailorError(null);
+                    setTailorResult(null);
+                    try {
+                      const res = await fetch("/api/jobs/tailor", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ text, resumeId }),
+                      });
+                      const body = await res.json();
+                      if (!res.ok) throw new Error(body.error ?? "Tailoring failed");
+                      setTailorResult({
+                        notes: body.notes ?? [],
+                        title: body.resume?.title ?? "Tailored resume",
+                        resumeId: body.resume?.id ?? 0,
+                      });
+                    } catch (err) {
+                      setTailorError(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setTailoring(false);
+                    }
+                  }}
+                >
+                  {tailoring ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Wand2 className="h-4 w-4" aria-hidden />
+                  )}
+                  Generate tailored copy
+                </Button>
+
+                {tailorResult && (
+                  <div className="space-y-2 rounded-md border bg-background p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="success">Created</Badge>
+                      <span className="text-sm font-medium">{tailorResult.title}</span>
+                      <Button asChild size="sm" variant="outline">
+                        <a href="/resume-studio">Open in Resume Studio</a>
+                      </Button>
+                    </div>
+                    <ul className="space-y-1">
+                      {tailorResult.notes.map((n, i) => (
+                        <li key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                          <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden /> {n}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           )}
 
           <Separator />

@@ -1,0 +1,1 @@
+ALTER TABLE `jobApplication` ADD `labels` text DEFAULT '[]' NOT NULL;

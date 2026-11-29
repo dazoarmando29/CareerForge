@@ -49,6 +49,8 @@ export const jobApplicationInputSchema = z.object({
   notes: z.string().nullable().default(null),
   feedback: z.string().nullable().default(null),
   rejectionReason: z.string().nullable().default(null),
+  // User-defined tag strings (stored as a JSON array in a text column).
+  labels: z.array(z.string().max(40)).max(10).optional(),
 });
 
 export type JobApplicationInput = z.infer<typeof jobApplicationInputSchema>;

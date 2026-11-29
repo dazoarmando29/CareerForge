@@ -242,6 +242,7 @@ export const jobApplication = sqliteTable("jobApplication", {
   notes: text("notes"),
   feedback: text("feedback"),
   rejectionReason: text("rejectionReason"),
+  labels: text("labels").notNull().default("[]"), // JSON array of user-defined tag strings
   archivedAt: integer("archivedAt"),
   ...timestamps,
 }, (t) => ({
