@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CareerForge AI — Personal Career Development & Job Readiness Platform</title>
+<meta name="description" content="CareerForge AI: an AI-powered career development ecosystem for IT job seekers — resume studio, job matching, interview coaching, technical practice, and application tracking. Open source, privacy-first." />
+<style>
+  :root {
+    --bg: #f8fafc; --fg: #0f172a; --card: #ffffff; --muted: #64748b;
+    --primary: #2563eb; --primary-dark: #1d4ed8; --border: #e2e8f0;
+    --success: #15803d; --warning: #b45309; --code-bg: #0f172a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 56px 0 48px; }
+  .eyebrow { color: var(--primary); font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.15; margin: 10px 0 14px; letter-spacing: -0.02em; }
+  .lede { font-size: 19px; color: #334155; max-width: 760px; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px;
+    border-radius: 8px; font-weight: 600; font-size: 15px; text-decoration: none;
+    border: 1px solid transparent; transition: background .15s;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-outline { background: transparent; color: var(--fg); border-color: var(--border); }
+  .btn-outline:hover { background: #f1f5f9; }
+  .trust-row { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 24px; color: var(--muted); font-size: 14px; }
+  .trust-row span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  section { padding: 52px 0; }
+  section.alt { background: var(--card); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  h2 { font-size: 27px; letter-spacing: -0.01em; margin-bottom: 8px; }
+  .section-sub { color: var(--muted); max-width: 720px; margin-bottom: 28px; }
+
+  .grid { display: grid; gap: 18px; }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 22px;
+  }
+  section.alt .card { background: var(--bg); }
+  .card h3 { font-size: 16px; margin-bottom: 6px; }
+  .card p { font-size: 14.5px; color: #475569; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 10px;
+    border-radius: 999px; letter-spacing: .03em;
+  }
+  .badge-blue { background: #dbeafe; color: #1d4ed8; }
+  .badge-green { background: #dcfce7; color: #15803d; }
+  .badge-amber { background: #fef3c7; color: #b45309; }
+
+  .shot {
+    width: 100%; border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, .10); display: block;
+  }
+  .shot-wrap { margin-top: 30px; }
+  .shot-caption { font-size: 13px; color: var(--muted); margin-top: 10px; text-align: center; }
+
+  .code {
+    background: var(--code-bg); color: #e2e8f0; border-radius: 10px;
+    padding: 20px 22px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 14px; overflow-x: auto; line-height: 1.9;
+  }
+  .code .c { color: #94a3b8; }
+  .code .p { color: #86efac; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+
+  .note {
+    border-left: 4px solid var(--primary); background: #eff6ff;
+    padding: 16px 18px; border-radius: 0 8px 8px 0; font-size: 14.5px; margin: 22px 0;
+  }
+  .note.warn { border-color: var(--warning); background: #fffbeb; }
+
+  footer { border-top: 1px solid var(--border); padding: 34px 0 44px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--primary); text-decoration: none; }
+  a { color: var(--primary); }
+  @media (max-width: 640px) { h1 { font-size: 28px; } .lede { font-size: 17px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="eyebrow">Open source · Privacy-first · Built for IT job seekers</div>
+    <h1>CareerForge AI</h1>
+    <p class="lede">
+      A complete career development ecosystem — not just a resume builder. Import and analyze your resume,
+      match real job descriptions, research companies, practice mock interviews, take technical assessments,
+      and track every application, all guided by transparent, evidence-based feedback.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://github.com/dazoarmando29/CareerForge#getting-started">▶ Get started (3 commands)</a>
+      <a class="btn btn-outline" href="https://github.com/dazoarmando29/CareerForge">View source on GitHub</a>
+    </div>
+    <div class="trust-row">
+      <span><span class="dot" style="background:#15803d"></span> Your data stays on your computer</span>
+      <span><span class="dot" style="background:#2563eb"></span> Works fully offline — AI is optional</span>
+      <span><span class="dot" style="background:#b45309"></span> Never fabricates experience or achievements</span>
+    </div>
+
+    <div class="shot-wrap">
+      <img class="shot" src="assets/dashboard.png" alt="CareerForge AI dashboard showing daily tasks, career readiness, and application pipeline" />
+      <p class="shot-caption">The Overview dashboard — daily tasks sized to your study time, transparent readiness scoring, and your application pipeline.</p>
+    </div>
+  </div>
+</header>
+
+<section class="alt">
+  <div class="container">
+    <h2>Everything a job search actually needs</h2>
+    <p class="section-sub">Twenty-one working modules across five development phases — every feature verified by automated tests before shipping.</p>
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="badge badge-blue">Resume</span>
+        <h3 style="margin-top:10px">Resume Studio & Analyzer</h3>
+        <p>Import PDF/DOCX/images (browser OCR) or paste text. A transparent analyzer flags ATS problems, weak bullets, and missing evidence — with before/after examples built only from your own words. 12 distinct templates. Clean PDF/DOCX export.</p>
+      </div>
+      <div class="card">
+        <span class="badge badge-blue">Matching</span>
+        <h3 style="margin-top:10px">Job Matching & Discovery</h3>
+        <p>Paste any job posting: see an honest compatibility breakdown (demonstrated vs self-reported vs missing), missing keywords, and what to study. Includes a scam-posting safety checker and legitimate search links for JobStreet, Indeed PH, Kalibrr, LinkedIn, and PhilJobNet.</p>
+      </div>
+      <div class="card">
+        <span class="badge badge-blue">Interviews</span>
+        <h3 style="margin-top:10px">Interview Coach & Mock Interviews</h3>
+        <p>Question packs for all 10 interview types with why-asked / what's-evaluated guidance, truthful employment-gap answer builders, and a mock interviewer that probes vague answers and scores content only — never your voice or accent.</p>
+      </div>
+      <div class="card">
+        <span class="badge badge-blue">Skills</span>
+        <h3 style="margin-top:10px">Assessments & Coding Playground</h3>
+        <p>72 objective questions across 6 IT tracks with explanations and a personal revision bank. Practice coding challenges and SQL against sample databases — everything runs in sandboxed browser workers, never on a server.</p>
+      </div>
+      <div class="card">
+        <span class="badge badge-blue">Planning</span>
+        <h3 style="margin-top:10px">Career Paths & Learning Roadmaps</h3>
+        <p>17 entry-level IT roles ranked by your real evidence, side-by-side comparison, and generated 7/14/30/60/90-day study plans from your actual weak spots — with free resources and knowledge checks.</p>
+      </div>
+      <div class="card">
+        <span class="badge badge-blue">Productivity</span>
+        <h3 style="margin-top:10px">Tracker, Documents & Salary Tools</h3>
+        <p>Kanban application tracking with drop-off analytics, 12 kinds of career documents (cover letters to negotiation emails), a Philippine salary estimator with dated statutory figures, and an interview-day brief with checklist.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <h2>Built to be honest</h2>
+    <p class="section-sub">Career tools that make things up can cost you an offer. CareerForge is engineered around the opposite principle.</p>
+    <div class="grid grid-2">
+      <div>
+        <img class="shot" src="assets/job-matching.png" alt="Job matching view with requirement classification" />
+      </div>
+      <div>
+        <div class="card"><h3>Evidence, not promises</h3><p>Readiness scores show exactly which evidence produced them and say "needs evidence" instead of guessing. Missing skills are labeled <em>learnable gaps</em>, not verdicts.</p></div>
+        <div class="card" style="margin-top:14px"><h3>Nothing fabricated, ever</h3><p>Example answers are built only from your real profile. Where facts are missing, you get a visible placeholder and a note about what to provide — never invented experience, certifications, or numbers.</p></div>
+        <div class="card" style="margin-top:14px"><h3>Real research, real citations</h3><p>Company research labels every claim as verified (with its source) or estimate. Interview questions from the web are "publicly reported" — AI-generated ones say so explicitly.</p></div>
+      </div>
+    </div>
+    <div class="shot-wrap">
+      <img class="shot" src="assets/interview-coach.png" alt="Interview coach question pack with why-asked and answer structure" />
+      <p class="shot-caption">Every interview question explains why it is asked, what it evaluates, and how to structure an honest answer.</p>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="container">
+    <h2>More of the workspace</h2>
+    <div class="grid grid-3">
+      <div><img class="shot" src="assets/resume-studio.png" alt="Resume studio with live preview" /><p class="shot-caption">Resume Studio — edit, live preview, 12 templates.</p></div>
+      <div><img class="shot" src="assets/assessments.png" alt="Technical assessments" /><p class="shot-caption">Technical assessments with explanations.</p></div>
+      <div><img class="shot" src="assets/coding.png" alt="Coding playground" /><p class="shot-caption">Sandboxed coding & SQL playground.</p></div>
+      <div><img class="shot" src="assets/career-paths.png" alt="Career paths comparison" /><p class="shot-caption">Career paths ranked by your evidence.</p></div>
+      <div><img class="shot" src="assets/mentor.png" alt="AI career mentor chat" /><p class="shot-caption">AI mentor — answers from your data.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <h2>Why the app runs on your computer</h2>
+    <div class="note">
+      <strong>About this GitHub Pages site:</strong> this page is the project homepage. The CareerForge
+      application itself is a full web app (API server + local database + PDF generation) and is designed to
+      run <strong>locally on your own computer</strong> — that is how your resumes, interview transcripts, and
+      application history stay private by default. GitHub Pages only serves static files, so it hosts this
+      page and the documentation; the complete, working source is in this repository and runs with three
+      commands below.
+    </div>
+    <div class="note warn">
+      <strong>Want it hosted online?</strong> The codebase deploys to any Node.js host (Render, Railway,
+      Fly.io, or a VPS). For anything beyond personal use, read the security notes in
+      <code>AGENTS.md</code> first: add real authentication, switch to PostgreSQL, and keep API keys in server
+      environment variables only.
+    </div>
+
+    <h2 style="margin-top:34px">Getting started</h2>
+    <p class="section-sub">Requires Node.js 18+ (20 LTS recommended) on Windows, macOS, or Linux.</p>
+    <div class="code">
+<span class="c"># 1. install dependencies</span>
+git clone https://github.com/dazoarmando29/CareerForge.git
+cd CareerForge
+
+<span class="c"># 2. configure (optional — the app works without any API keys)</span>
+cp .env.example .env
+
+<span class="c"># 3. set up the database and run</span>
+npm install
+npm run db:migrate
+npm run dev
+<span class="c"># → open http://localhost:3000</span>
+    </div>
+
+    <table style="margin-top:30px">
+      <thead><tr><th>Optional AI provider</th><th>Cost</th><th>Setup</th></tr></thead>
+      <tbody>
+        <tr><td>Ollama (runs fully local)</td><td><span class="badge badge-green">Free</span></td><td><code>AI_PROVIDER=ollama</code> in .env</td></tr>
+        <tr><td>Google Gemini free tier</td><td><span class="badge badge-green">Free</span></td><td><code>AI_PROVIDER=gemini</code> + API key</td></tr>
+        <tr><td>OpenRouter free models</td><td><span class="badge badge-green">Free</span></td><td><code>AI_PROVIDER=openrouter</code> + API key</td></tr>
+        <tr><td>OpenAI / Anthropic Claude</td><td><span class="badge badge-amber">Paid</span></td><td>with a monthly spending limit you control</td></tr>
+      </tbody>
+    </table>
+    <p class="section-sub" style="margin-top:14px">
+      AI features are enhancements — the resume studio, exports, tracker, assessments, and mentor's offline
+      advisor all work with no AI provider at all.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p>
+      <strong>CareerForge AI</strong> — built by
+      <a href="https://github.com/dazoarmando29">dazoarmando29</a>.
+      Open source in the <a href="https://github.com/dazoarmando29/CareerForge">CareerForge repository</a>
+      with full documentation: README (setup), ARCHITECTURE (design), TESTING (quality),
+      PROJECT_SPEC (requirements), and an honest PROGRESS log of what is implemented and what is not.
+    </p>
+    <p style="margin-top:10px">
+      Readiness scores and compatibility estimates are transparent, evidence-based aids — never guarantees
+      of employment.
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

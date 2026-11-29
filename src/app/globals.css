@@ -1,0 +1,144 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Design direction (PROJECT_SPEC §28): off-white neutral backgrounds, navy/slate
+  text, blue/indigo primary accent, green completed, amber warnings, red critical,
+  subtle borders, consistent spacing. Inter typography with system fallback so
+  the app renders correctly fully offline.
+*/
+
+@layer base {
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 215 28% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 28% 13%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 215 28% 13%;
+    --muted: 210 20% 95%;
+    --muted-foreground: 215 16% 42%;
+    --accent: 221 83% 96%;
+    --accent-foreground: 221 83% 33%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 60% 32%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 94% 35%;
+    --warning-foreground: 0 0% 100%;
+    --border: 214 20% 88%;
+    --input: 214 20% 85%;
+    --ring: 221 83% 53%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 215 30% 9%;
+    --foreground: 210 20% 96%;
+    --card: 215 28% 12%;
+    --card-foreground: 210 20% 96%;
+    --primary: 217 91% 68%;
+    --primary-foreground: 215 30% 9%;
+    --secondary: 215 25% 18%;
+    --secondary-foreground: 210 20% 96%;
+    --muted: 215 25% 17%;
+    --muted-foreground: 215 15% 70%;
+    --accent: 217 60% 22%;
+    --accent-foreground: 210 20% 96%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 55% 45%;
+    --success-foreground: 215 30% 9%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 215 30% 9%;
+    --border: 215 22% 22%;
+    --input: 215 22% 26%;
+    --ring: 217 91% 68%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Accessibility: honour reduced-motion (spec §27). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* Visible focus for keyboard navigation (spec §27). */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card-surface {
+    @apply rounded-lg border bg-card text-card-foreground shadow-sm;
+  }
+
+  .section-title {
+    @apply text-sm font-semibold tracking-wide text-muted-foreground uppercase;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-md bg-muted;
+  }
+}
+
+/*
+  Print-friendly resume mode (spec §8): printing the resume preview produces a
+  clean document — no app chrome, no shadows, exact page colors.
+*/
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  .no-print,
+  aside,
+  header[data-app-header] {
+    display: none !important;
+  }
+
+  .print-area {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .print-page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
