@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { resume } from "@/db/schema";
+import { parseResumeDocument } from "@/types/resume";
 import {
   extractTextFromBuffer,
   ResumeImportError,
@@ -10,6 +12,7 @@ import {
 } from "@/lib/resume/parse";
 import { toResumeDto } from "@/lib/resume/dto";
 import { aiStructureResume } from "@/lib/ai/jobs";
+import { resumeFingerprint } from "@/lib/resume/fingerprint";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -79,6 +82,28 @@ export async function POST(req: NextRequest) {
     const title =
       (filename ? filename.replace(/\.[^.]+$/, "") : "") ||
       (document.contact.fullName ? `${document.contact.fullName} — Resume` : "Imported Resume");
+
+    // Duplicate prevention: if identical content already exists in the library,
+    // do NOT create another copy — touch the existing one and say so clearly.
+    const fingerprint = resumeFingerprint(document);
+    const existingRows = await db.select().from(resume);
+    const duplicate = existingRows.find(
+      (r) => !r.archivedAt && resumeFingerprint(parseResumeDocument(r.document)) === fingerprint
+    );
+    if (duplicate) {
+      const [updated] = await db
+        .update(resume)
+        .set({ updatedAt: Date.now() })
+        .where(eq(resume.id, duplicate.id))
+        .returning();
+      return NextResponse.json({
+        resume: toResumeDto(updated),
+        unassignedLines: unassignedLines.slice(0, 40),
+        aiWarning,
+        duplicateOfId: duplicate.id,
+        message: `This resume is already in your library as "${duplicate.title}" — no duplicate was created.`,
+      });
+    }
 
     const [row] = await db
       .insert(resume)

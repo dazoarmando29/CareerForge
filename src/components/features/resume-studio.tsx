@@ -8,10 +8,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  Check,
   FilePlus2,
+  ListChecks,
   Loader2,
   Redo2,
   Target,
+  Trash2,
   Undo2,
   Upload,
 } from "lucide-react";
@@ -214,6 +218,11 @@ export function ResumeStudio() {
   const [resumes, setResumes] = useState<ResumeDto[] | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dupeCount, setDupeCount] = useState<number | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -228,9 +237,17 @@ export function ResumeStudio() {
       .catch((e) => setError(String(e)));
   }, []);
 
+  const loadDupeInfo = useCallback(() => {
+    fetch("/api/resumes/dedupe")
+      .then((r) => r.json())
+      .then((body) => setDupeCount(typeof body.duplicateCount === "number" ? body.duplicateCount : null))
+      .catch(() => setDupeCount(null));
+  }, []);
+
   useEffect(() => {
     loadResumes();
-  }, [loadResumes]);
+    loadDupeInfo();
+  }, [loadResumes, loadDupeInfo]);
 
   const createBlank = async () => {
     setCreating(true);
@@ -243,6 +260,7 @@ export function ResumeStudio() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Could not create resume");
       loadResumes();
+      loadDupeInfo();
       setActiveId(body.resume.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -250,6 +268,52 @@ export function ResumeStudio() {
       setCreating(false);
     }
   };
+
+  const deleteResume = async (id: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/resumes/${id}`, { method: "DELETE" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Delete failed");
+      setNotice("Resume deleted.");
+      setDeleteOpen(false);
+      loadResumes();
+      loadDupeInfo();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setPrimary = async (id: number) => {
+    await fetch(`/api/resumes/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isPrimary: true }),
+    }).catch(() => undefined);
+    loadResumes();
+  };
+
+  const cleanupDuplicates = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/resumes/dedupe", { method: "POST" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Cleanup failed");
+      setNotice(body.message);
+      loadResumes();
+      loadDupeInfo();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const active = resumes?.find((r) => r.id === activeId) ?? null;
 
   if (resumes === null) {
     return (
@@ -259,8 +323,6 @@ export function ResumeStudio() {
       </div>
     );
   }
-
-  const active = resumes.find((r) => r.id === activeId) ?? null;
 
   return (
     <div className="space-y-4">
@@ -289,8 +351,37 @@ export function ResumeStudio() {
         <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
           <Upload className="h-3.5 w-3.5" aria-hidden /> Import existing resume
         </Button>
+        <Button variant="outline" size="sm" onClick={() => setManageOpen(true)}>
+          <ListChecks className="h-3.5 w-3.5" aria-hidden /> Manage
+        </Button>
+        {active && (
+          <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+          </Button>
+        )}
       </div>
 
+      {notice && (
+        <Alert variant="success">
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="h-4 w-4" aria-hidden /> {notice}
+          </span>
+        </Alert>
+      )}
+      {dupeCount !== null && dupeCount > 0 && (
+        <Alert variant="warning">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+            <span>
+              {dupeCount} duplicate resume(s) with identical content were found in your library.
+            </span>
+            <Button size="sm" variant="outline" disabled={busy} onClick={cleanupDuplicates}>
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+              Clean up duplicates
+            </Button>
+          </span>
+        </Alert>
+      )}
       {error && <Alert variant="destructive">{error}</Alert>}
 
       {active ? (
@@ -319,16 +410,113 @@ export function ResumeStudio() {
             <DialogTitle>Import your resume</DialogTitle>
             <DialogDescription>
               Upload a file or paste text. Your file is parsed locally — it is never uploaded to any external
-              service.
+              service. Identical content is never imported twice.
             </DialogDescription>
           </DialogHeader>
           <ImportPanel
             onImported={(resume) => {
               loadResumes();
+              loadDupeInfo();
               setActiveId(resume.id);
               setImportOpen(false);
             }}
           />
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete active resume */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete “{active?.title}”?</DialogTitle>
+            <DialogDescription>
+              This permanently removes this resume and its version snapshots. Export a JSON backup first if you
+              might want it later. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy || !active}
+              onClick={() => active && void deleteResume(active.id)}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Trash2 className="h-4 w-4" aria-hidden />}
+              Delete permanently
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manage all resumes */}
+      <Dialog open={manageOpen} onOpenChange={setManageOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Manage resumes</DialogTitle>
+            <DialogDescription>
+              {resumes?.length ?? 0} resume(s) in your library. Duplicates are detected by CONTENT, so differently
+              named copies of the same resume are found too.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[50vh] space-y-2 overflow-y-auto">
+            {resumes?.map((r) => (
+              <div key={r.id} className="flex items-center gap-2 rounded-md border px-3 py-2">
+                <button
+                  type="button"
+                  className="flex-1 text-left"
+                  onClick={() => {
+                    setActiveId(r.id);
+                    setManageOpen(false);
+                  }}
+                >
+                  <p className="text-sm font-medium">
+                    {r.title}{" "}
+                    {r.isPrimary && <Badge variant="info">primary</Badge>}{" "}
+                    {r.id === activeId && <Badge variant="outline">open</Badge>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Updated {new Date(r.updatedAt).toLocaleString("en-PH")}
+                    {r.importedFrom ? ` · imported from ${r.importedFrom}` : ""}
+                  </p>
+                </button>
+                {!r.isPrimary && (
+                  <Button size="sm" variant="ghost" onClick={() => void setPrimary(r.id)}>
+                    Set primary
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:bg-destructive/10"
+                  onClick={() => void deleteResume(r.id)}
+                  aria-label={`Delete ${r.title}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              </div>
+            ))}
+            {resumes?.length === 0 && (
+              <p className="text-sm text-muted-foreground">No resumes yet — import one to get started.</p>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t pt-3">
+            <p className="text-xs text-muted-foreground">
+              {dupeCount !== null && dupeCount > 0
+                ? `${dupeCount} duplicate(s) detected — cleanup keeps the best copy and preserves the rest as recoverable versions.`
+                : "No duplicates detected."}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || !dupeCount}
+              onClick={cleanupDuplicates}
+            >
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <ListChecks className="h-3.5 w-3.5" aria-hidden />}
+              Remove duplicates ({dupeCount ?? 0})
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
