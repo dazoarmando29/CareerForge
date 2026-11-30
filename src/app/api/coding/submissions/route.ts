@@ -4,6 +4,9 @@ import { z } from "zod";
 import { db } from "@/db";
 import { codingChallenge, codingSubmission } from "@/db/schema";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 /**
  * Coding/SQL submission history (spec §14). Server stores results only —
  * user code is executed exclusively in the browser sandbox.

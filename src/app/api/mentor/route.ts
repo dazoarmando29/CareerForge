@@ -17,6 +17,9 @@ import { SYSTEM_GUARDRAILS, wrapUntrusted } from "@/lib/ai/prompts";
 import { parseJsonArray } from "@/lib/utils";
 import { z as zod } from "zod";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 export const maxDuration = 90;
 

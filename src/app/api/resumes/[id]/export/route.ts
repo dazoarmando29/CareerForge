@@ -8,6 +8,9 @@ import { renderResumeDocx } from "@/lib/resume/renderDocx";
 import { resumeToPlainText } from "@/lib/resume/exportValidation";
 import { safeFilename } from "@/lib/utils";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 export const maxDuration = 60;
 

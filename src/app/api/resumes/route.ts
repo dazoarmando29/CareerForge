@@ -5,6 +5,9 @@ import { resume } from "@/db/schema";
 import { emptyResumeDocument } from "@/types/resume";
 import { toResumeDto } from "@/lib/resume/dto";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const rows = await db

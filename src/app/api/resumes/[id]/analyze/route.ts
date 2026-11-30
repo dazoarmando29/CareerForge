@@ -10,6 +10,9 @@ import { enrichResumeAnalysis } from "@/lib/ai/jobs";
 import { AiJobError } from "@/lib/ai/runner";
 import { resumeToPlainText } from "@/lib/resume/exportValidation";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 export const maxDuration = 90;
 

@@ -3,6 +3,9 @@ import { z } from "zod";
 import { db } from "@/db";
 import * as t from "@/db/schema";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 
 /**

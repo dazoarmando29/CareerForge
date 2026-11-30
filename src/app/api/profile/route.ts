@@ -5,6 +5,9 @@ import { userProfile } from "@/db/schema";
 import { profileInputSchema, PROFILE_JSON_FIELDS, type ProfileDto } from "@/types/profile";
 import { parseJsonArray } from "@/lib/utils";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 function toDto(row: typeof userProfile.$inferSelect): ProfileDto {
   return {
     id: row.id,

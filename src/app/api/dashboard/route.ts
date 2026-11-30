@@ -15,6 +15,9 @@ import { buildDailyTasks, type DailyContext } from "@/lib/scoring/dailyTasks";
 import { analyzeDropOff, buildFunnel, type ApplicationLike } from "@/lib/jobs/tracker";
 import { parseJsonArray } from "@/lib/utils";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 /**
  * Dashboard aggregation (spec §4): readiness indicator, application stats,
  * upcoming interviews, follow-ups, daily tasks. All figures are computed from

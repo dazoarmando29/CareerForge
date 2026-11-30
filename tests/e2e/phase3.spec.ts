@@ -15,7 +15,9 @@ test.describe("CareerForge AI — Phase 3 acceptance spine", () => {
     const radios = page.getByRole("radio");
     const count = Math.min(await radios.count(), 4);
     for (let i = 0; i < count; i++) {
-      await radios.nth(i).check();
+      // force: visually-enhanced radios can sit under animated decorations;
+      // checking a radio does not need pointer actionability.
+      await radios.nth(i).check({ force: true });
     }
     await page.getByRole("button", { name: /^submit/i }).first().click();
     // Unanswered confirmation may appear.

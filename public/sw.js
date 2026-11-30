@@ -52,8 +52,15 @@ function shouldHandle(request) {
   if (request.method !== "GET") return false;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return false;
-  // The backup export holds the most sensitive data — never write it to cache.
+  // The backup export holds the most sensitive data - never write it to cache.
   if (url.pathname === "/api/data" || url.pathname.startsWith("/api/data/")) {
+    return false;
+  }
+  // File downloads (resume PDF/DOCX/TXT/JSON, CSV exports) pass through
+  // untouched: responses routed through a service worker lose their download
+  // filename semantics in Chromium, and export files contain personal data
+  // that must never be cached.
+  if (url.pathname.includes("/export")) {
     return false;
   }
   return true;

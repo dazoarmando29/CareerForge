@@ -4,6 +4,9 @@ import { db } from "@/db";
 import { resume, resumeVersion } from "@/db/schema";
 import { parseResumeDocument } from "@/types/resume";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 /** GET lists snapshots; POST creates a snapshot or restores one. */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const id = Number(params.id);

@@ -4,6 +4,9 @@ import { db } from "@/db";
 import { interviewFeedback, interviewSession } from "@/db/schema";
 import { sessionTrend, summarizeHistory, type HistorySession } from "@/lib/interview/history";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 
 /**

@@ -28,6 +28,9 @@ import { runAiJob, AiJobError } from "@/lib/ai/runner";
 import { SYSTEM_GUARDRAILS, wrapUntrusted } from "@/lib/ai/prompts";
 import { aiStatusPublic } from "@/lib/ai/config";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 export const maxDuration = 240;
 

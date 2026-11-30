@@ -8,6 +8,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { company, companyResearch, researchSource } from "@/db/schema";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 interface StoredFinding {
   topic: string;
   finding: string | null;

@@ -2,6 +2,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 /**
  * Optional app-password login (PROJECT_SPEC §29 access controls).
  *

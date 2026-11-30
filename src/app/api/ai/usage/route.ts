@@ -4,6 +4,9 @@ import { db } from "@/db";
 import { aiUsageRecord, userSettings } from "@/db/schema";
 import { aiMonthlyBudgetUsd } from "@/lib/ai/config";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 
 function monthStart(): number {

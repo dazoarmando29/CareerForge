@@ -89,8 +89,10 @@ async function fetchJson(url: string, init: RequestInit, timeoutMs: number): Pro
 // ---------------------------------------------------------------------------
 
 async function openAiCompatible(cfg: ProviderConfig, req: CompletionRequest): Promise<AiCompletionResult> {
-  if (!cfg.apiKey) throw new AiCallError(`${cfg.label} is not configured (missing API key).`, "not-configured");
   const isOllama = cfg.name === "ollama";
+  if (!isOllama && !cfg.apiKey) {
+    throw new AiCallError(`${cfg.label} is not configured (missing API key).`, "not-configured");
+  }
   const url = isOllama
     ? `${cfg.baseUrl}/api/chat`
     : `${cfg.baseUrl}/chat/completions`;
@@ -110,7 +112,12 @@ async function openAiCompatible(cfg: ProviderConfig, req: CompletionRequest): Pr
         ],
         temperature: 0.3,
         ...(isOllama
-          ? { stream: false, format: req.json ? "json" : undefined }
+          ? {
+              stream: false,
+              format: req.json ? "json" : undefined,
+              // Bound generation so CPU inference stays within proxy timeouts.
+              options: { num_predict: 1024, temperature: 0.3 },
+            }
           : req.json
             ? { response_format: { type: "json_object" } }
             : {}),

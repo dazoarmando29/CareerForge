@@ -6,6 +6,9 @@ import { interviewQuestion, interviewSession } from "@/db/schema";
 import { INTERVIEW_TYPES, type InterviewType } from "@/types/interview";
 import { questionsForType } from "@/lib/interview/question-bank";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 /**
  * Mock interview sessions (PROJECT_SPEC §12).
  * POST creates a session and materializes question-pack rows so transcripts

@@ -5,6 +5,9 @@ import { db } from "@/db";
 import { userProfile, userSettings } from "@/db/schema";
 import { aiStatusPublic } from "@/lib/ai/config";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 const settingsUpdateSchema = z.object({
   theme: z.enum(["light", "dark", "system"]).optional(),
   language: z.enum(["en", "fil", "taglish"]).optional(),

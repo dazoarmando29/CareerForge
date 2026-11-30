@@ -3,6 +3,9 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { interviewAnswer, interviewFeedback, interviewQuestion, interviewSession } from "@/db/schema";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 /** GET returns a session with its questions, answers, and stored feedback. */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const id = Number(params.id);

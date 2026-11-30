@@ -19,6 +19,9 @@ import { jobPosting } from "@/db/schema";
 import { checkPostingSafety, type SafetyFlag } from "@/lib/jobs/safety";
 import { parseJsonArray } from "@/lib/utils";
 
+// Never cache this route — responses contain live database state.
+export const dynamic = "force-dynamic";
+
 const safetyBodySchema = z
   .object({
     text: z
