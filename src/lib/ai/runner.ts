@@ -36,6 +36,8 @@ export interface AiJobOptions<T> {
   transmitsPersonalData?: boolean;
   useCache?: boolean;
   cacheTtlMs?: number;
+  /** Generation cap for providers that support it (Ollama). */
+  maxTokens?: number;
 }
 
 export interface AiJobResult<T> {
@@ -129,7 +131,8 @@ async function callWithRetries(
   provider: Exclude<ProviderName, "none">,
   system: string,
   user: string,
-  json: boolean
+  json: boolean,
+  maxTokens?: number
 ): Promise<{ text: string; usage: AiUsage; model: string }> {
   const retries = aiMaxRetries();
   let lastError: AiCallError | null = null;
@@ -140,6 +143,7 @@ async function callWithRetries(
         user,
         timeoutMs: aiTimeoutMs(),
         json,
+        maxTokens,
       });
       return result;
     } catch (err) {
@@ -219,7 +223,7 @@ export async function runAiJob<T>(opts: AiJobOptions<T>): Promise<AiJobResult<T>
   let lastError: AiJobError | null = null;
   for (const candidate of providersToTry) {
     try {
-      const result = await callWithRetries(candidate, opts.system, safeUser, true);
+      const result = await callWithRetries(candidate, opts.system, safeUser, true, opts.maxTokens);
       const parsed = extractJson(result.text);
       const validated = opts.schema.safeParse(parsed);
       if (!validated.success) {

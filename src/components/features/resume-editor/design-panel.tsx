@@ -6,7 +6,7 @@
  * touched (spec §7).
  */
 import { useRef } from "react";
-import { Check, Columns2, FileText, Image as ImageIcon, Info } from "lucide-react";
+import { Check, Columns2, FileText, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -213,74 +213,63 @@ export function DesignPanel({ doc, setDoc }: { doc: ResumeDocument; setDoc: SetD
       {/* Photo */}
       <div>
         <p className="section-title mb-2">Photo (optional)</p>
-        {template.photoPosition === "none" ? (
+        <div className="space-y-2">
           <Alert>
-            <span className="inline-flex items-start gap-2">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <span>
-                The <strong>{template.name}</strong> template does not include a photo slot — photos are
-                intentionally absent from ATS-oriented and international resumes. Switch to{" "}
-                <strong>Corporate Professional</strong> if you need one for local applications.
-              </span>
-            </span>
+            Photos are optional and off by default. Many international and ATS-scanned
+            applications prefer resumes without photos — include one only when the
+            employer expects it (common in some Philippine and Asian markets). The photo
+            appears in the PDF/print export; the Word (.docx) export omits it.
           </Alert>
-        ) : (
-          <div className="space-y-2">
-            <Alert>
-              Photos are optional. Many international employers prefer resumes without photos — keep it disabled
-              unless a Philippine employer expects one.
-            </Alert>
-            <div className="flex items-center gap-3">
-              {doc.meta.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={doc.meta.photo} alt="Resume photo preview" className="h-16 w-14 border object-cover" />
-              ) : (
-                <div className="flex h-16 w-14 items-center justify-center border text-muted-foreground">
-                  <ImageIcon className="h-5 w-5" aria-hidden />
-                </div>
-              )}
-              <div className="space-y-1">
-                <Button variant="outline" size="sm" onClick={() => photoRef.current?.click()}>
-                  Upload photo
-                </Button>
-                <div>
-                  <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={doc.meta.showPhoto}
-                      onChange={(e) => setMeta({ showPhoto: e.target.checked })}
-                      className="h-3.5 w-3.5"
-                    />
-                    Show photo on resume
-                  </label>
-                </div>
-                {doc.meta.photo && (
-                  <Button variant="ghost" size="sm" onClick={() => setMeta({ photo: null, showPhoto: false })}>
-                    Remove photo
-                  </Button>
-                )}
+          <div className="flex items-center gap-3">
+            {doc.meta.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={doc.meta.photo} alt="Resume photo preview" className="h-16 w-14 border object-cover" />
+            ) : (
+              <div className="flex h-16 w-14 items-center justify-center border text-muted-foreground">
+                <ImageIcon className="h-5 w-5" aria-hidden />
               </div>
-              <input
-                ref={photoRef}
-                type="file"
-                accept="image/png,image/jpeg"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  if (file.size > 2 * 1024 * 1024) {
-                    alert("Photo must be under 2 MB.");
-                    return;
-                  }
-                  const reader = new FileReader();
-                  reader.onload = () => setMeta({ photo: String(reader.result), showPhoto: true });
-                  reader.readAsDataURL(file);
-                  e.target.value = "";
-                }}
-              />
+            )}
+            <div className="space-y-1">
+              <Button variant="outline" size="sm" onClick={() => photoRef.current?.click()}>
+                Upload photo
+              </Button>
+              <div>
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={doc.meta.showPhoto}
+                    onChange={(e) => setMeta({ showPhoto: e.target.checked })}
+                    className="h-3.5 w-3.5"
+                  />
+                  Show photo on resume
+                </label>
+              </div>
+              {doc.meta.photo && (
+                <Button variant="ghost" size="sm" onClick={() => setMeta({ photo: null, showPhoto: false })}>
+                  Remove photo
+                </Button>
+              )}
             </div>
+            <input
+              ref={photoRef}
+              type="file"
+              accept="image/png,image/jpeg"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.size > 2 * 1024 * 1024) {
+                  alert("Photo must be under 2 MB.");
+                  return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => setMeta({ photo: String(reader.result), showPhoto: true });
+                reader.readAsDataURL(file);
+                e.target.value = "";
+              }}
+            />
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

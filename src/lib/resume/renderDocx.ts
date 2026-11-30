@@ -9,6 +9,7 @@ import {
   BorderStyle,
   Document,
   HeadingLevel,
+  ImageRun,
   Packer,
   Paragraph,
   ShadingType,
@@ -196,9 +197,33 @@ export async function renderResumeDocx(
     ...doc.contact.links.map((l) => l.url.replace(/^https?:\/\//, "")),
   ].filter(Boolean);
 
-  const headerParas: Paragraph[] = [
-    para([run(doc.contact.fullName || "Your Name", { bold: true, size: headingSize * 2, colorHex: colors.primary })], { spacingAfter: 40, alignment: AlignmentType.CENTER }),
-  ];
+  const headerParas: Paragraph[] = [];
+  // Optional photo (PNG/JPEG data URL) centred above the name.
+  if (doc.meta.showPhoto && doc.meta.photo) {
+    try {
+      const base64 = doc.meta.photo.split(",")[1];
+      if (base64) {
+        headerParas.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [
+              new ImageRun({
+                type: "png",
+                data: Buffer.from(base64, "base64"),
+                transformation: { width: 96, height: 110 },
+              }),
+            ],
+            spacing: { after: 120 },
+          })
+        );
+      }
+    } catch {
+      // Invalid image data — skip the photo rather than failing the export.
+    }
+  }
+  headerParas.push(
+    para([run(doc.contact.fullName || "Your Name", { bold: true, size: headingSize * 2, colorHex: colors.primary })], { spacingAfter: 40, alignment: AlignmentType.CENTER })
+  );
   if (doc.contact.headline) {
     headerParas.push(para([run(doc.contact.headline, { italics: true, colorHex: colors.muted, size: bodySize + 2 })], { spacingAfter: 40, alignment: AlignmentType.CENTER }));
   }

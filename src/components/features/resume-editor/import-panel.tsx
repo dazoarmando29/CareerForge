@@ -6,7 +6,7 @@
  * visible beside the structured editor so parsing mistakes can be corrected.
  * OCR runs entirely in the user's browser — images never leave it.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileUp, Loader2, ScanLine, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -22,17 +22,26 @@ export function ImportPanel({ onImported }: { onImported: (resume: ResumeDto) =>
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [unassigned, setUnassigned] = useState<string[]>([]);
+  const [useAi, setUseAi] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch("/api/ai/status")
+      .then((r) => r.json())
+      .then((body) => setAiConfigured(Boolean(body?.ai?.configured)))
+      .catch(() => setAiConfigured(false));
+  }, []);
 
   const postText = async (text: string) => {
     const res = await fetch("/api/resumes/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, useAi }),
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "Import failed");
-    setMessage(body.message);
+    setMessage(body.aiWarning ? `${body.message} (${body.aiWarning})` : body.message);
     setUnassigned(body.unassignedLines ?? []);
     onImported(body.resume as ResumeDto);
   };
@@ -106,16 +115,7 @@ export function ImportPanel({ onImported }: { onImported: (resume: ResumeDto) =>
     setError(null);
     setMessage(null);
     try {
-      const res = await fetch("/api/resumes/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: pasteText }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Import failed");
-      setMessage(body.message);
-      setUnassigned(body.unassignedLines ?? []);
-      onImported(body.resume as ResumeDto);
+      await postText(pasteText);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -125,7 +125,7 @@ export function ImportPanel({ onImported }: { onImported: (resume: ResumeDto) =>
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant={mode === "file" ? "default" : "outline"} size="sm" onClick={() => setMode("file")}>
           <FileUp className="h-3.5 w-3.5" aria-hidden /> Upload file
         </Button>
@@ -133,6 +133,22 @@ export function ImportPanel({ onImported }: { onImported: (resume: ResumeDto) =>
           Paste text
         </Button>
       </div>
+
+      <label className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${aiConfigured ? "" : "opacity-60"}`}>
+        <input
+          type="checkbox"
+          checked={useAi}
+          disabled={!aiConfigured}
+          onChange={(e) => setUseAi(e.target.checked)}
+          className="mt-0.5 h-3.5 w-3.5"
+        />
+        <span>
+          <strong>Use AI structuring (highest fidelity).</strong> Preserves every detail — skills and their
+          categories, complete bullets, dates, projects, certification IDs. Requires a configured AI provider and
+          consent (Settings → Privacy); results are schema-validated and shown for your review before saving.
+          {aiConfigured === false && " — not available until an AI provider is configured."}
+        </span>
+      </label>
 
       {error && <Alert variant="destructive">{error}</Alert>}
       {message && <Alert variant="success">{message}</Alert>}

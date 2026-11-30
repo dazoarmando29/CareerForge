@@ -151,11 +151,16 @@ describe("applyTemplateDesign", () => {
     expect(result.meta.page).toEqual(doc.meta.page);
   });
 
-  it("hides the photo for templates whose layout has no photo slot", () => {
+  it("keeps the photo on every template (all templates have a photo slot)", () => {
     const doc = sampleDoc();
     expect(doc.meta.showPhoto).toBe(true);
-    const result = applyTemplateDesign(doc, "classic-ats");
-    expect(result.meta.showPhoto).toBe(false);
+    for (const t of RESUME_TEMPLATES) {
+      const result = applyTemplateDesign(doc, t.id);
+      expect(result.meta.showPhoto, `photo kept on ${t.id}`).toBe(true);
+    }
+    const classic = applyTemplateDesign(doc, "classic-ats");
+    expect(classic.meta.showPhoto).toBe(true);
+    expect(classic.meta.templateId).toBe("classic-ats");
   });
 
   it("keeps the photo for templates whose layout has a photo slot", () => {

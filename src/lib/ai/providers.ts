@@ -44,6 +44,8 @@ export interface CompletionRequest {
   timeoutMs: number;
   /** Prefer JSON output where the provider supports it. */
   json?: boolean;
+  /** Upper bound on generated tokens (Ollama); defaults to 1024. */
+  maxTokens?: number;
 }
 
 async function fetchJson(url: string, init: RequestInit, timeoutMs: number): Promise<Record<string, any>> {
@@ -116,7 +118,7 @@ async function openAiCompatible(cfg: ProviderConfig, req: CompletionRequest): Pr
               stream: false,
               format: req.json ? "json" : undefined,
               // Bound generation so CPU inference stays within proxy timeouts.
-              options: { num_predict: 1024, temperature: 0.3 },
+              options: { num_predict: req.maxTokens ?? 1024, temperature: 0.3 },
             }
           : req.json
             ? { response_format: { type: "json_object" } }

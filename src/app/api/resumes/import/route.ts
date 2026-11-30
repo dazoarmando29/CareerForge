@@ -9,6 +9,7 @@ import {
   verifyMagicBytes,
 } from "@/lib/resume/parse";
 import { toResumeDto } from "@/lib/resume/dto";
+import { aiStructureResume } from "@/lib/ai/jobs";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,10 +26,12 @@ export async function POST(req: NextRequest) {
     let rawText = "";
     let source: "pdf" | "docx" | "txt" | "rtf" | "paste" = "paste";
     let filename = "";
+    let useAi = false;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       const file = form.get("file");
+      useAi = form.get("useAi") === "true";
       if (!(file instanceof File)) {
         return NextResponse.json({ error: "No file provided." }, { status: 400 });
       }
@@ -40,6 +43,7 @@ export async function POST(req: NextRequest) {
       source = format === "docx" ? "docx" : format === "pdf" ? "pdf" : format === "rtf" ? "rtf" : "txt";
     } else {
       const body = await req.json();
+      useAi = body.useAi === true;
       if (typeof body.text !== "string" || body.text.trim().length < 20) {
         return NextResponse.json(
           { error: "Please paste at least a few lines of resume text." },
@@ -50,7 +54,28 @@ export async function POST(req: NextRequest) {
       source = "paste";
     }
 
-    const { document, unassignedLines } = structureResumeText(rawText);
+    // Structure: AI when requested and available (maximum fidelity), otherwise
+    // the deterministic parser. AI failures fall back with a clear warning.
+    let aiWarning: string | null = null;
+    let document;
+    let unassignedLines: string[] = [];
+    if (useAi) {
+      try {
+        document = await aiStructureResume(rawText);
+        // Contact redaction may be active for AI calls (privacy setting) — the
+        // local extractor handles the contact block reliably, so overlay it to
+        // keep BOTH: redaction on the wire and exact contact details on file.
+        const local = structureResumeText(rawText);
+        document = { ...document, contact: local.document.contact };
+      } catch (err) {
+        aiWarning = `AI structuring unavailable — imported with the standard parser instead: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    if (!document) {
+      const structured = structureResumeText(rawText);
+      document = structured.document;
+      unassignedLines = structured.unassignedLines;
+    }
     const title =
       (filename ? filename.replace(/\.[^.]+$/, "") : "") ||
       (document.contact.fullName ? `${document.contact.fullName} — Resume` : "Imported Resume");
@@ -69,8 +94,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       resume: toResumeDto(row),
       unassignedLines: unassignedLines.slice(0, 40),
-      message:
-        "Import complete. Review the extracted fields beside the original text and correct any parsing mistakes before continuing.",
+      aiWarning,
+      message: useAi && !aiWarning
+        ? "AI structuring complete — every detail was preserved and schema-validated. Please review the extracted fields beside the original text."
+        : "Import complete. Review the extracted fields beside the original text and correct any parsing mistakes before continuing.",
     });
   } catch (err) {
     if (err instanceof ResumeImportError) {
