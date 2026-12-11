@@ -182,18 +182,21 @@ export async function renderResumePdf(
           if (!value.trim()) continue;
           const y = pdf.y;
           const label = cat ? `${cat}: ` : "";
-          const labelW = label ? pdf.widthOfString(label) : 0;
-          // Stacked rendering when the label eats too much of the column
-          // (typical in sidebar layouts) — otherwise inline label + value.
-          const stacked = labelW > width * 0.45;
+          // IMPORTANT: measure the label in the SAME font it is drawn with —
+          // bold text is wider than regular, and measuring in the wrong font
+          // makes long labels wrap into the value column.
+          const labelW = label
+            ? pdf.font(fonts.bold).fontSize(bodySize).widthOfString(label) + 4
+            : 0;
+          const stacked = labelW > width * 0.4;
           if (label && stacked) {
             pdf.font(fonts.bold).fontSize(bodySize).fillColor(colors.text);
             pdf.text(label.slice(0, -2), x, y, { width });
             pdf.font(fonts.regular).fillColor(colors.text);
-            pdf.text(value, x + 6, pdf.y, { width: width - 6, lineGap });
+            pdf.text(value, x + 8, pdf.y, { width: width - 8, lineGap });
           } else if (label) {
             pdf.font(fonts.bold).fontSize(bodySize).fillColor(colors.text);
-            pdf.text(label, x, y, { width: labelW + 2 });
+            pdf.text(label, x, y, { width: labelW + 4 });
             pdf.font(fonts.regular).fillColor(colors.text);
             pdf.text(value, x + labelW, y, { width: Math.max(60, width - labelW), lineGap });
           } else {

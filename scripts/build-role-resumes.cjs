@@ -8,7 +8,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const BASE = "http://localhost:3000";
-const OUT = "C:\\Users\\Dazzo\\Desktop\\RESUME\\CareerForge Generated\\One-Page Resumes";
+const OUT = "C:\\Users\\Dazzo\\Desktop\\RESUME\\Final One-Page Resumes";
 
 function readEnv(key) {
   if (process.env[key]) return process.env[key];
@@ -282,7 +282,11 @@ const RESUMES = [
     for (const fmt of ["pdf", "docx", "txt"]) {
       const res = await fetch(`${BASE}/api/resumes/${id}/export?format=${fmt}&name=${r.file}`, { headers: H });
       const buf = Buffer.from(await res.arrayBuffer());
-      fs.writeFileSync(path.join(OUT, `${r.file}.${fmt === "docx" ? "docx" : fmt}`), buf);
+      try {
+        fs.writeFileSync(path.join(OUT, `${r.file}.${fmt === "docx" ? "docx" : fmt}`), buf);
+      } catch (e) {
+        console.log(`  WARN: could not write ${r.file}.${fmt} (file open in a viewer?) — ${e.code ?? e.message}`);
+      }
     }
     console.log(`OK  ${r.title}  (id ${id})`);
   }

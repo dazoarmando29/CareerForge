@@ -6,7 +6,7 @@ const path = require("node:path");
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pdfParse = require("pdf-parse/lib/pdf-parse.js");
 
-const DIR = "C:/Users/Dazzo/Desktop/RESUME/CareerForge Generated/One-Page Resumes";
+const DIR = "C:/Users/Dazzo/Desktop/RESUME/Final One-Page Resumes";
 const files = [
   "Armando_Dazo_Jr_Backend_Developer.pdf",
   "Armando_Dazo_Jr_FullStack_Developer.pdf",
@@ -29,4 +29,5 @@ async function main() {
   }
 }
 main();
+
 
