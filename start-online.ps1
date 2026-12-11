@@ -1,13 +1,22 @@
 # CareerForge AI - start everything for online access (Windows)
-# Double-click start-online.bat or run: powershell -ExecutionPolicy Bypass -File start-online.ps1
+# Double-click start-online.bat
 #
-# Starts: Ollama (free local AI) -> the app -> a Cloudflare Tunnel (public URL).
+# Starts: Ollama (free local AI) -> the app -> the tunnel (public URL).
+# If a PERMANENT named tunnel is configured ("careerforge"), it is used
+# automatically; otherwise a free quick tunnel starts (URL changes per run).
 # Keep this window open while you want the app online.
 
 $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot
 
+# Permanent app password (from .env — this never changes)
+$pwLine = Select-String -Path ".env" -Pattern "^APP_PASSWORD=" -ErrorAction SilentlyContinue
+$password = if ($pwLine) { ($pwLine.Line -replace "^APP_PASSWORD=", "").Trim() } else { "(not set - see .env)" }
+
+Write-Host ""
 Write-Host "== CareerForge AI - going online ==" -ForegroundColor Cyan
+Write-Host "App password (permanent): $password" -ForegroundColor Yellow
+Write-Host ""
 
 # 1. Ollama (AI)
 $ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
@@ -22,15 +31,51 @@ if (Test-Path $ollama) {
 Write-Host "[2/3] Starting the app on localhost:3000 ..." -ForegroundColor Green
 Start-Process -FilePath "cmd.exe" -ArgumentList "/c npm start" -WorkingDirectory $PSScriptRoot -WindowStyle Minimized
 
-# 3. Cloudflare Tunnel (public HTTPS URL)
+# 3. Tunnel: prefer the permanent named tunnel when configured.
 Start-Sleep -Seconds 5
-Write-Host "[3/3] Opening the Cloudflare Tunnel (the public URL prints below) ..." -ForegroundColor Green
-Write-Host ""
-Write-Host "Your app will be ONLINE at the https://....trycloudflare.com URL shown below." -ForegroundColor Cyan
-Write-Host "Login password: see APP_PASSWORD in the .env file." -ForegroundColor Cyan
-Write-Host "NOTE: the URL changes each time you restart. Keep this window open." -ForegroundColor Yellow
-Write-Host ""
-
 $cf = "C:\Program Files (x86)\cloudflared\cloudflared.exe"
 if (-not (Test-Path $cf)) { $cf = "cloudflared" }
-& $cf tunnel --url http://localhost:3000 --no-autoupdate
+
+$namedTunnel = $null
+$certPath = "$env:USERPROFILE\.cloudflared\cert.pem"
+if (Test-Path $certPath) {
+    # Look for a created named tunnel (any .json credentials file means one exists).
+    $cred = Get-ChildItem "$env:USERPROFILE\.cloudflared" -Filter "*.json" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cred) {
+        $namedTunnel = $cred.BaseName
+    }
+}
+
+if ($namedTunnel) {
+    Write-Host "[3/3] Starting PERMANENT tunnel: $namedTunnel" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "Your permanent URL is the public hostname configured for this tunnel" -ForegroundColor Cyan
+    Write-Host "(e.g. https://careerforge.yourdomain.com) - it does NOT change." -ForegroundColor Cyan
+    Write-Host ""
+    & $cf tunnel run $namedTunnel
+} else {
+    Write-Host "[3/3] Opening a quick tunnel (URL changes each restart) ..." -ForegroundColor Green
+    Write-Host "To make the URL permanent, run: cloudflared tunnel login  (one-time)" -ForegroundColor Yellow
+    Write-Host "then: cloudflared tunnel create careerforge  + set a public hostname." -ForegroundColor Yellow
+    Write-Host ""
+    # Run the tunnel and open the browser as soon as its URL appears.
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $cf
+    $psi.Arguments = "tunnel --url http://localhost:3000 --no-autoupdate"
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $opened = $false
+    while (-not $proc.HasExited) {
+        $line = $proc.StandardError.ReadLine()
+        if (-not $line) { $line = $proc.StandardOutput.ReadLine() }
+        if ($line) {
+            Write-Host $line
+            if (-not $opened -and $line -match "(https://[a-z0-9-]+\.trycloudflare\.com)") {
+                Start-Process $Matches[1]
+                $opened = $true
+            }
+        }
+    }
+}
