@@ -39,6 +39,7 @@ export async function renderResumePdf(
   const pdf = new PDFDocument({
     size: doc.meta.page.size === "A4" ? "A4" : "LETTER",
     margins: { top: margin, bottom: margin, left: margin, right: margin },
+    bufferPages: true,
     info: {
       Title: `${doc.contact.fullName || "Resume"} - Resume`,
       Author: doc.contact.fullName || "CareerForge AI",
@@ -180,16 +181,21 @@ export async function renderResumePdf(
           const value = items.map((i) => (i.level ? `${i.name} (${i.level})` : i.name)).join(", ");
           if (!value.trim()) continue;
           const y = pdf.y;
-          if (cat) {
-            // Bold category label + regular value on the same baseline.
-            // NOTE: no pdfkit `continued` flow here — it keeps the first call's
-            // width and would wrap the value character-by-character.
-            const label = `${cat}: `;
+          const label = cat ? `${cat}: ` : "";
+          const labelW = label ? pdf.widthOfString(label) : 0;
+          // Stacked rendering when the label eats too much of the column
+          // (typical in sidebar layouts) — otherwise inline label + value.
+          const stacked = labelW > width * 0.45;
+          if (label && stacked) {
             pdf.font(fonts.bold).fontSize(bodySize).fillColor(colors.text);
-            const labelW = pdf.widthOfString(label);
+            pdf.text(label.slice(0, -2), x, y, { width });
+            pdf.font(fonts.regular).fillColor(colors.text);
+            pdf.text(value, x + 6, pdf.y, { width: width - 6, lineGap });
+          } else if (label) {
+            pdf.font(fonts.bold).fontSize(bodySize).fillColor(colors.text);
             pdf.text(label, x, y, { width: labelW + 2 });
             pdf.font(fonts.regular).fillColor(colors.text);
-            pdf.text(value, x + labelW, y, { width: Math.max(20, width - labelW), lineGap });
+            pdf.text(value, x + labelW, y, { width: Math.max(60, width - labelW), lineGap });
           } else {
             pdf.font(fonts.regular).fontSize(bodySize).fillColor(colors.text);
             pdf.text(value, x, y, { width, lineGap });
@@ -203,14 +209,20 @@ export async function renderResumePdf(
         for (const item of section.items as ExperienceItem[]) {
           ensureSpace(bodySize * 4);
           const range = [item.startDate, item.current ? "Present" : item.endDate].filter(Boolean).join(" – ");
+          const narrow = width < 240;
+          const dateW = narrow ? width : 118;
           pdf.font(fonts.bold).fontSize(bodySize * 1.05).fillColor(colors.text);
-          pdf.text(item.role || "Role", x, pdf.y, { width: width - 90 });
-          if (range) {
-            pdf.font(fonts.regular).fontSize(bodySize * 0.92).fillColor(colors.muted);
-            pdf.text(range, x + width - 90, pdf.y - bodySize * 1.05 - lineGap, { width: 90, align: "right" });
+          pdf.text(item.role || "Role", x, pdf.y, { width: narrow ? width : width - dateW - 6 });
+          if (range && !narrow) {
+            pdf.font(fonts.regular).fontSize(bodySize * 0.88).fillColor(colors.muted);
+            pdf.text(range, x + width - dateW, pdf.y - bodySize * 1.05 - lineGap, { width: dateW, align: "right" });
           }
           pdf.font(fonts.italic).fontSize(bodySize).fillColor(colors.primary);
-          pdf.text([item.company, item.location].filter(Boolean).join(" — "), x, pdf.y, { width, lineGap: 1 });
+          const orgLine = [item.company, item.location].filter(Boolean).join(" — ");
+          pdf.text(range && narrow ? [orgLine, range].filter(Boolean).join("  ·  ") : orgLine, x, pdf.y, {
+            width,
+            lineGap: 1,
+          });
           pdf.y += 3;
           drawBullets(item.bullets, x, width);
         }
@@ -220,14 +232,20 @@ export async function renderResumePdf(
         for (const item of section.items as EducationItem[]) {
           ensureSpace(bodySize * 3);
           const range = [item.startDate, item.endDate].filter(Boolean).join(" – ");
+          const narrow = width < 240;
+          const dateW = narrow ? width : 118;
           pdf.font(fonts.bold).fontSize(bodySize * 1.03).fillColor(colors.text);
-          pdf.text(item.degree || "Degree", x, pdf.y, { width: width - 90 });
-          if (range) {
-            pdf.font(fonts.regular).fontSize(bodySize * 0.92).fillColor(colors.muted);
-            pdf.text(range, x + width - 90, pdf.y - bodySize * 1.03 - lineGap, { width: 90, align: "right" });
+          pdf.text(item.degree || "Degree", x, pdf.y, { width: narrow ? width : width - dateW - 6 });
+          if (range && !narrow) {
+            pdf.font(fonts.regular).fontSize(bodySize * 0.88).fillColor(colors.muted);
+            pdf.text(range, x + width - dateW, pdf.y - bodySize * 1.03 - lineGap, { width: dateW, align: "right" });
           }
           pdf.font(fonts.regular).fontSize(bodySize).fillColor(colors.muted);
-          pdf.text([item.school, item.location].filter(Boolean).join(" — "), x, pdf.y, { width, lineGap: 1 });
+          const orgLine = [item.school, item.location].filter(Boolean).join(" — ");
+          pdf.text(range && narrow ? [orgLine, range].filter(Boolean).join("  ·  ") : orgLine, x, pdf.y, {
+            width,
+            lineGap: 1,
+          });
           if (item.details?.length) drawBullets(item.details, x, width);
           pdf.y += 3;
         }
@@ -289,8 +307,10 @@ export async function renderResumePdf(
     const sidebarX = template.layout === "sidebar-left" ? margin : margin + mainW + gap;
     const mainX = template.layout === "sidebar-left" ? margin + sidebarW + gap : margin;
 
-    // Sidebar and main columns occupy disjoint x-ranges, so each column can be
-    // drawn with its own cursor; text can never overlap across columns.
+    // Sidebar and main columns occupy disjoint x-ranges; the main column is
+    // drawn first, then we switch back to the starting page so the sidebar
+    // begins at the top of page 1 BESIDE it (instead of on whatever page the
+    // first column ended — which left half of page 1 empty).
     const mainSections = visibleSections.filter(
       (s) => !sidebarSet.has(s.type) || s.type === "summary" || s.type === "experience"
     );
@@ -298,20 +318,24 @@ export async function renderResumePdf(
       (s) => sidebarSet.has(s.type) && s.type !== "summary" && s.type !== "experience"
     );
 
-    let sideCursor = y;
-    let mainCursor = y;
+    const startRange = pdf.bufferedPageRange();
+    const startPage = startRange.start + startRange.count - 1;
 
-    for (const s of sideSections) {
-      pdf.y = sideCursor;
-      drawSection(s, sidebarX, sidebarW);
-      sideCursor = pdf.y;
-    }
+    let mainCursor = y;
     for (const s of mainSections) {
       pdf.y = mainCursor;
       drawSection(s, mainX, mainW);
       mainCursor = pdf.y;
     }
-    pdf.y = Math.max(mainCursor, sideCursor);
+
+    pdf.switchToPage(startPage);
+    pdf.y = y;
+    let sideCursor = y;
+    for (const s of sideSections) {
+      pdf.y = sideCursor;
+      drawSection(s, sidebarX, sidebarW);
+      sideCursor = pdf.y;
+    }
   } else {
     for (const s of visibleSections) {
       pdf.y = Math.max(pdf.y, y);
