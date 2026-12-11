@@ -45,3 +45,5 @@ yarn-error.log*
 tsconfig.tsbuildinfo
 
 tests/e2e/.auth.json
+
+verify-*.pdf
