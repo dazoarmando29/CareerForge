@@ -73,7 +73,13 @@ if ($namedTunnel) {
         if ($line) {
             Write-Host $line
             if (-not $opened -and $line -match "(https://[a-z0-9-]+\.trycloudflare\.com)") {
-                Start-Process $Matches[1]
+                # Keep the access card up to date with the current URL.
+                $url = $Matches[1]
+                $card = "C:\Users\Dazzo\Desktop\RESUME\CareerForge Access Card.txt"
+                if (Test-Path $card) {
+                    (Get-Content $card -Raw) -replace "Current quick URL:.*", "Current quick URL: $url (changes on restart)" | Set-Content $card -Encoding utf8
+                }
+                Start-Process $url
                 $opened = $true
             }
         }
